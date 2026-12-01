@@ -1,5 +1,7 @@
 # Ensign
 
+<img src="docs/assets/img/logo.jpeg" alt="Ensign logo" width="300">
+
 The **Ensign** C++ software framework facilitates the efficient implementation of low-rank algorithms for high-dimensional partial differential equations (and some other problems). It provides many primitives to make the implementation of both dynamical low-rank methods (e.g. based on the projector splitting or BUG integrator) and interpolatory low-rank methods (e.g. adaptive cross approximation) as easy as possible. Ensign supports both multi-core CPU and GPUs. It is agnostic to the specific space and time discretization used.
 
 For more details see the documentation  

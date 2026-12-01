@@ -1,5 +1,7 @@
 # Ensign
 
+<img src="assets/img/logo.jpeg" alt="Ensign logo" width="300">
+
 **Ensign** is a C++ framework for the efficient implementation of
 dynamical low-rank and interpolatory low-rank algorithms on multi-core CPUs and GPUs (CUDA).
 
