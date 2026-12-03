@@ -6,7 +6,7 @@ repo_name: leinkemmer/Ensign
 docs_dir: docs
 
 theme:
-  logo: assets/img/logo_small.jpeg
+  logo: assets/img/logo_small.png
   variant: classic
   features:
     - navigation.sections
