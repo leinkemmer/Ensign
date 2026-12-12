@@ -162,3 +162,14 @@ if(${SanitizerTests})
 endif()
 
 endif()
+
+# Weighted K-L integrator and rank control on small CPU grids
+if(NOT CUDA_ENABLED)
+  add_executable(kl_rk_test kl_rk.cpp vp_kl.cpp)
+  target_link_libraries(kl_rk_test Ensign::Ensign Catch2::Catch2WithMain)
+  add_test(NAME kl_rk COMMAND kl_rk_test)
+  if(SanitizerTests)
+    target_compile_options(kl_rk_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(kl_rk_test PRIVATE -fsanitize=address,undefined)
+  endif()
+endif()
