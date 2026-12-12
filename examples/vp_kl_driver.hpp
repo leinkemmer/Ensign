@@ -1,6 +1,7 @@
 #pragma once
 
 #include "vp_rank.hpp"
+#include "vp_samples.hpp"
 #include <chrono>
 #include <sstream>
 
@@ -56,9 +57,10 @@ inline void save_kl(const string& name, const stage& state) {
 
 inline void run_kl(double T, double h, int order, grid_info_reserve<3> g,
                    const vector<const double*>& X, const vector<const double*>& V,
-                   rank_options opts, bool ls, int snapshots, const blas_ops& blas) {
+                   rank_options opts, bool ls, int snapshots, const blas_ops& blas, Index sample_every) {
   const stloc sl = blas.gpu ? stloc::device : stloc::host;
   string name = "kl"+to_string(order)+"_"+opts.mode+(blas.gpu ? "_gpu" : "_cpu");
+  sample_writer samples(sample_every,name,g,blas);
   ofstream evolution("evolution_"+name+".data"), history("attempts_"+name+".data");
   if (!evolution || !history) throw std::runtime_error("could not open KL outputs");
   evolution.precision(17);
@@ -76,15 +78,16 @@ inline void run_kl(double T, double h, int order, grid_info_reserve<3> g,
     initialize(current.y,X,V,g.h_xx,g.h_vv,blas);
   }
   stepper.solve_field(current.y,current.E);
+  Index accepted = 0, retries = 0, capped = 0;
   auto record = [&](double t) {
     double energy = electric_energy(current.E,g,blas);
     if (!std::isfinite(energy)) throw std::runtime_error("non-finite KL electric energy");
+    samples(accepted,t,current.y,current.E,t == T);
     evolution << t << " " << energy << " " << g.r << "\n";
   };
   record(0.);
   using clock = std::chrono::steady_clock;
   auto start = clock::now();
-  Index accepted = 0, retries = 0, capped = 0;
   double t = 0.;
   while (t < T) {
     // Compute time from the step number to avoid an extra roundoff-sized step.

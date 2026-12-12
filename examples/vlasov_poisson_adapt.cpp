@@ -1209,7 +1209,7 @@ void extract_rows(mat& A, Index init, Index fin, mat& B){
 
 }
 
-void PS_adapt(double final_time, double tau, int nsteps_int, grid_info_reserve<3>& gi, vector<const double*> X0, vector<const double*> V0, double tol_inc, double tol_inc_rel, double tol_dec, double tol_dec_rel, Index min_r, string ec, bool ls, Index snapshots, const blas_ops& blas){
+void PS_adapt(double final_time, double tau, int nsteps_int, grid_info_reserve<3>& gi, vector<const double*> X0, vector<const double*> V0, double tol_inc, double tol_inc_rel, double tol_dec, double tol_dec_rel, Index min_r, string ec, bool ls, Index snapshots, const blas_ops& blas, Index sample_every){
 
   gt::start("Initialization");
   stloc sl = (CPU) ? stloc::host : stloc::device;
@@ -1229,6 +1229,7 @@ void PS_adapt(double final_time, double tau, int nsteps_int, grid_info_reserve<3
     lr_sol = h_lr_sol;
     gstr = "gpu";
   }
+  sample_writer samples(sample_every,"ps_"+ec+"_"+gstr,gi,blas);
   ofstream el_energyf("evolution_ps_"+ec+"_"+gstr+".data");
   ofstream contf("contf_ps_"+ec+"_"+gstr+".data");
   el_energyf.precision(16);
@@ -1312,6 +1313,7 @@ void PS_adapt(double final_time, double tau, int nsteps_int, grid_info_reserve<3
     gt::stop("Electric field");
     gt::start("Electric energy");
     double el_energy = electric_energy(E, gi, blas);
+    samples(kk-1,t,lr_sol,E);
     gt::stop("Electric energy");
 
     cout << el_energy << endl;
@@ -1941,6 +1943,12 @@ void PS_adapt(double final_time, double tau, int nsteps_int, grid_info_reserve<3
   }
   gt::stop("Main loop");
 
+  if (samples.enabled()) {
+    blas.matmul(lr_sol.X,lr_sol.S,Xn);
+    efield(Xn,lr_sol.V,E,blas);
+    samples(n_steps,t,lr_sol,E,true);
+  }
+
   ofstream h_rank_f("h_rank_ps_"+ec+"_"+gstr+".data");
   for(Index i = 0; i < (Index)h_rank.size(); i++){
     h_rank_f << h_rank[i] << endl;
@@ -1957,7 +1965,7 @@ void PS_adapt(double final_time, double tau, int nsteps_int, grid_info_reserve<3
 
 }
 
-void BUG_adapt(double final_time, double tau, int nsteps_int, grid_info_reserve<3>& gi, vector<const double*> X0, vector<const double*> V0, double tol, bool ls, Index snapshots, const blas_ops& blas){
+void BUG_adapt(double final_time, double tau, int nsteps_int, grid_info_reserve<3>& gi, vector<const double*> X0, vector<const double*> V0, double tol, bool ls, Index snapshots, const blas_ops& blas, Index sample_every){
 
   gt::start("Initialization");
 
@@ -1983,6 +1991,7 @@ void BUG_adapt(double final_time, double tau, int nsteps_int, grid_info_reserve<
     lr_sol = h_lr_sol;
     gstr = "gpu";
   }
+  sample_writer samples(sample_every,"bug_"+gstr,gi,blas);
   ofstream el_energyf("evolution_bug_"+gstr+".data");
   ofstream contf("contf_bug_"+gstr+".data");
   el_energyf.precision(16);
@@ -2056,6 +2065,7 @@ void BUG_adapt(double final_time, double tau, int nsteps_int, grid_info_reserve<
     gt::stop("Electric field");
     gt::start("Electric energy");
     double el_energy = electric_energy(E, gi, blas);
+    samples(kk,t,lr_sol,E);
     gt::stop("Electric energy");
 
     cout << el_energy << endl;
@@ -2256,6 +2266,12 @@ void BUG_adapt(double final_time, double tau, int nsteps_int, grid_info_reserve<
   }
   gt::stop("Main loop");
 
+  if (samples.enabled()) {
+    blas.matmul(lr_sol.X,lr_sol.S,Xn);
+    efield(Xn,lr_sol.V,E,blas);
+    samples(n_steps,t,lr_sol,E,true);
+  }
+
   ofstream h_rank_f("h_rank_bug_"+gstr+".data");
   for(Index i = 0; i < (Index)h_rank.size(); i++){
     h_rank_f << h_rank[i] << endl;
@@ -2271,7 +2287,7 @@ void BUG_adapt(double final_time, double tau, int nsteps_int, grid_info_reserve<
   }
 }
 
-void PS_so_adapt(double final_time, double tau, int nsteps_int, grid_info_reserve<3>& gi, vector<const double*> X0, vector<const double*> V0, double tol_inc, double tol_inc_rel, double tol_dec, double tol_dec_rel, Index min_r, string ec, bool ls, Index snapshots, const blas_ops& blas){
+void PS_so_adapt(double final_time, double tau, int nsteps_int, grid_info_reserve<3>& gi, vector<const double*> X0, vector<const double*> V0, double tol_inc, double tol_inc_rel, double tol_dec, double tol_dec_rel, Index min_r, string ec, bool ls, Index snapshots, const blas_ops& blas, Index sample_every){
 
   stloc sl = (CPU) ? stloc::host : stloc::device;
   string gstr;
@@ -2290,6 +2306,7 @@ void PS_so_adapt(double final_time, double tau, int nsteps_int, grid_info_reserv
     lr_sol = h_lr_sol;
     gstr = "gpu";
   }
+  sample_writer samples(sample_every,"ps_so_"+ec+"_"+gstr,gi,blas);
   ofstream el_energyf("evolution_ps_so_"+ec+"_"+gstr+".data");
   ofstream contf("contf_ps_so_"+ec+"_"+gstr+".data");
   el_energyf.precision(16);
@@ -2367,6 +2384,7 @@ void PS_so_adapt(double final_time, double tau, int nsteps_int, grid_info_reserv
     // Electric field and energy
     efield(Xn, lr_sol.V, E, blas);
     double el_energy = electric_energy(E, gi, blas);
+    samples(kk-1,t,lr_sol,E);
     cout << el_energy << endl;
     // ---- K step ----
     (*K_step_rk4)(tau/2.0, Xn, E, C1, C2, nsteps_int);
@@ -2936,6 +2954,12 @@ void PS_so_adapt(double final_time, double tau, int nsteps_int, grid_info_reserv
     }
   }
 
+  if (samples.enabled()) {
+    blas.matmul(lr_sol.X,lr_sol.S,Xn);
+    efield(Xn,lr_sol.V,E,blas);
+    samples(n_steps,t,lr_sol,E,true);
+  }
+
   ofstream h_rank_f("h_rank_ps_so_"+ec+"_"+gstr+".data");
   for(Index i = 0; i < (Index)h_rank.size(); i++){
     h_rank_f << h_rank[i] << endl;
@@ -2986,7 +3010,7 @@ void PS_so_adapt(double final_time, double tau, int nsteps_int, grid_info_reserv
 
 }
 
-void BUG_so_adapt(double final_time, double tau, int nsteps_int, grid_info_reserve<3>& gi, vector<const double*> X0, vector<const double*> V0, double tol, bool ls, Index snapshots, const blas_ops& blas){
+void BUG_so_adapt(double final_time, double tau, int nsteps_int, grid_info_reserve<3>& gi, vector<const double*> X0, vector<const double*> V0, double tol, bool ls, Index snapshots, const blas_ops& blas, Index sample_every){
 
   // MIDPOINT BUG WITH 3*r AUGMENTED BASIS
 
@@ -3012,6 +3036,7 @@ void BUG_so_adapt(double final_time, double tau, int nsteps_int, grid_info_reser
     lr_sol = h_lr_sol;
     gstr = "gpu";
   }
+  sample_writer samples(sample_every,"bug_so_"+gstr,gi,blas);
   ofstream el_energyf("evolution_bug_so_"+gstr+".data");
   ofstream contf("contf_bug_so_"+gstr+".data");
   el_energyf.precision(16);
@@ -3091,6 +3116,7 @@ void BUG_so_adapt(double final_time, double tau, int nsteps_int, grid_info_reser
     // Electric field
     efield(Xn, lr_sol.V, E, blas);
     double el_energy = electric_energy(E, gi, blas);
+    samples(kk,t,lr_sol,E);
     cout << el_energy << endl;
     el_energyf << t << " " << el_energy << endl;
 
@@ -3288,6 +3314,12 @@ void BUG_so_adapt(double final_time, double tau, int nsteps_int, grid_info_reser
 
   }
 
+  if (samples.enabled()) {
+    blas.matmul(lr_sol.X,lr_sol.S,Xn);
+    efield(Xn,lr_sol.V,E,blas);
+    samples(n_steps,t,lr_sol,E,true);
+  }
+
   ofstream h_rank_f("h_rank_bug_so_"+gstr+".data");
   for(Index i = 0; i < (Index)h_rank.size(); i++){
     h_rank_f << h_rank[i] << endl;
@@ -3340,6 +3372,7 @@ int main(int argc, char** argv) try {
   ("tol_dec_rel", "Relative tolerance (decrease) for error control", cxxopts::value<double>()->default_value("-1"))
   ("ls", "Low storage", cxxopts::value<bool>()->default_value("false"))
   ("omp_threads", "Number of OpenMP threads used in CPU parallelization (by default half the number of processes reported by the operating system are used)", cxxopts::value<int>()->default_value("-1"))
+  ("sample_every", "Write fields and conservation diagnostics every N accepted steps (0 disables)", cxxopts::value<int>()->default_value("0"))
   ("snapshots", "Write final state (KL factors and field, legacy full distribution)", cxxopts::value<int>()->default_value("0"))
   ("h,help", "Help message")
   ;
@@ -3413,6 +3446,7 @@ int main(int argc, char** argv) try {
   double  tau = result["deltat"].as<double>();
   int order = result["order"].as<int>();
   Index snapshots = result["snapshots"].as<int>();
+  Index sample_every = result["sample_every"].as<int>();
   string ec = result["err"].as<string>();
 
   if (integrator == "kl") {
@@ -3551,23 +3585,23 @@ int main(int argc, char** argv) try {
   gt::start("Total WC time");
   if (integrator == "kl") {
     cout << "KL seed: " << kl_opts.seed << endl;
-    vp::run_kl(final_time,tau,order,gi,X,V,kl_opts,ls,snapshots,blas);
+    vp::run_kl(final_time,tau,order,gi,X,V,kl_opts,ls,snapshots,blas,sample_every);
   } else if (ec == "bug"){
     // Remark that gi.rmax is the maximum number of columns allowed. Therefore, since
     // in BUG we look for the rank in a space of size 2*r or 3*r, the maximum rank allowed
     // is gi.rmax/2 or gi.rmax/3
     if (order == 1){
-      BUG_adapt(final_time, tau, nsteps_int, gi, X, V, tol_inc, ls, snapshots, blas);
+      BUG_adapt(final_time, tau, nsteps_int, gi, X, V, tol_inc, ls, snapshots, blas, sample_every);
     } else if (order == 2){
-      BUG_so_adapt(final_time, tau, nsteps_int, gi, X, V, tol_inc, ls, snapshots, blas);
+      BUG_so_adapt(final_time, tau, nsteps_int, gi, X, V, tol_inc, ls, snapshots, blas, sample_every);
     } else {
       cout << "ERROR: order " << order << " is not supported." << endl;
     }
   } else if (ec == "ee" || ec == "ef" || ec == "f"){
     if (order == 1){
-      PS_adapt(final_time, tau, nsteps_int, gi, X, V, tol_inc, tol_inc_rel, tol_dec, tol_dec_rel, min_r, ec, ls, snapshots, blas);
+      PS_adapt(final_time, tau, nsteps_int, gi, X, V, tol_inc, tol_inc_rel, tol_dec, tol_dec_rel, min_r, ec, ls, snapshots, blas, sample_every);
     } else if (order == 2){
-      PS_so_adapt(final_time, tau, nsteps_int, gi, X, V, tol_inc, tol_inc_rel, tol_dec, tol_dec_rel, min_r, ec, ls, snapshots, blas);
+      PS_so_adapt(final_time, tau, nsteps_int, gi, X, V, tol_inc, tol_inc_rel, tol_dec, tol_dec_rel, min_r, ec, ls, snapshots, blas, sample_every);
     } else {
       cout << "ERROR: order " << order << " is not supported." << endl;
     }

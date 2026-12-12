@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <cstdio>
 #include "../examples/vp_kl_driver.hpp"
 
 using namespace vp;
@@ -154,4 +155,71 @@ TEST_CASE("KL rejects invalid grids, ranks and tolerances before allocating fact
   REQUIRE_THROWS_AS(validate_kl(g,3,options,.1,.03,0),std::invalid_argument);
   options.mode = "bug";
   REQUIRE_THROWS_AS(validate_kl(g,3,options,.1,.03,0),std::invalid_argument);
+}
+
+TEST_CASE("VP samples record physical states once and include the last partial interval") {
+  blas_ops b;
+  auto g = grid();
+  vp_stepper stepper(g,3,true,stloc::host,b);
+  auto& state = stepper.base();
+  populate(state,g,b);
+  stepper.solve_field(state.y,state.E);
+  const auto dense = state.y.full(b);
+  double mass = 0., kinetic = 0.;
+  for (Index j=0; j<g.dvv_mult; ++j) {
+    const auto nx = g.N_vv[0], ny = g.N_vv[1];
+    const auto v = g.v({j%nx,(j/nx)%ny,j/(nx*ny)});
+    const double speed2 = v[0]*v[0]+v[1]*v[1]+v[2]*v[2];
+    for (Index i=0; i<g.dxx_mult; ++i) {
+      const double dm = stepper.wx*stepper.wv*dense(i,j);
+      mass += dm;
+      kinetic += .5*speed2*dm;
+    }
+  }
+  const double electric = electric_energy(state.E,g,b);
+  const auto name = "test_vp_"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+  const auto summary = "samples_"+name+".data", binary = "fields_"+name+".bin";
+  REQUIRE_THROWS_AS(sample_writer(-1,name,g,b),std::invalid_argument);
+  {
+    sample_writer disabled(0,name,g,b);
+    disabled(0,0.,state.y,state.E);
+    REQUIRE_FALSE(std::ifstream(summary).good());
+    REQUIRE_FALSE(std::ifstream(binary).good());
+    sample_writer write(2,name,g,b);
+    write(0,0.,state.y,state.E);
+    write(0,0.,state.y,state.E); // A rank retry reuses the same time level.
+    write(1,.01,state.y,state.E);
+    write(2,.02,state.y,state.E);
+    write(3,.025,state.y,state.E,true);
+  }
+  {
+    std::ifstream samples(summary), fields(binary,std::ios::binary);
+    std::string header;
+    std::getline(samples,header);
+    double last_time = 0.;
+    for (Index expected : {0,2,3}) {
+      Index step, rank;
+      double t, m, k, e, total, seconds;
+      REQUIRE(bool(samples >> step >> t >> rank >> m >> k >> e >> total >> seconds));
+      REQUIRE(step == expected);
+      REQUIRE(t == (step == 3 ? .025 : .01*step));
+      REQUIRE(rank == g.r);
+      REQUIRE(std::abs(m-mass) < 1.e-12);
+      REQUIRE(std::abs(k-kinetic) < 1.e-12);
+      REQUIRE(std::abs(e-electric) < 1.e-12);
+      REQUIRE(std::abs(total-kinetic-electric) < 1.e-12);
+      REQUIRE(seconds >= last_time);
+      last_time = seconds;
+      for (const auto& component : state.E) {
+        std::vector<double> data(g.dxx_mult);
+        REQUIRE(bool(fields.read(reinterpret_cast<char*>(data.data()),data.size()*sizeof(double))));
+        REQUIRE(std::equal(data.begin(),data.end(),component.begin()));
+      }
+    }
+    samples >> std::ws;
+    REQUIRE(samples.eof());
+    REQUIRE(fields.peek() == std::char_traits<char>::eof());
+  }
+  std::remove(summary.c_str());
+  std::remove(binary.c_str());
 }

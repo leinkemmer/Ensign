@@ -100,3 +100,36 @@ separate working directories for runs that share a stem.
   points, `Nv` velocity points and final rank `r`, the shapes are `Nx × r`,
   `r × r`, `Nv × r` and three vectors of length `Nx`. The legacy snapshot
   option writes a dense distribution and can exhaust memory on large grids.
+
+## Sampling fields and conservation diagnostics
+
+All integrators in `vlasov_poisson_adapt` accept `--sample_every N`. With
+positive `N`, the solver writes the initial state, every Nth accepted step
+and the final state. A retry does not add a sample. The default value of
+zero leaves this output disabled. The file stem identifies the method,
+error criterion where applicable, and device.
+
+* `samples_<stem>.data` has one row per sample with the step number, actual
+  time, rank, mass, kinetic energy, electric energy, total energy and elapsed
+  seconds. Time starts after the initial sample and excludes the sampler's
+  reductions and file writes. For total runtime including setup and output,
+  use the solver's `Total WC time`.
+* `fields_<stem>.bin` stores the three electric field components in sample
+  order as native-endian doubles with no header. The first spatial index
+  varies fastest. Each sample takes `24 * nx * ny * nz` bytes. The sampler
+  computes the velocity marginal from the low-rank factors.
+
+For a run with `--nx "16 16 16" --integrator kl --order 3 --device cpu`
+and fixed rank, read the output in NumPy as follows.
+
+```python
+import numpy as np
+
+table = np.loadtxt("samples_kl3_fixed_cpu.data", ndmin=2)
+field = np.fromfile("fields_kl3_fixed_cpu.bin", dtype=np.float64)
+field = field.reshape(len(table), 3, 16, 16, 16)  # sample, component, z, y, x
+```
+
+For comparisons across time steps, choose strides that give common physical
+times and verify the time column. The legacy solvers take whole steps, so
+choose a final time that is a multiple of every legacy time step.
