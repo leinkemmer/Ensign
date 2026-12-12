@@ -41,6 +41,67 @@ void check_basis(const mat& Q, double weight, const blas_ops& b) {
 }
 }
 
+TEST_CASE("KL Euler agrees with a dense update for a single Fourier mode on each axis") {
+  blas_ops b;
+  auto g = grid();
+  g.update_rank(1);
+  vp_stepper stepper(g,1,true,stloc::host,b);
+  auto& base = stepper.base();
+  const double h = .035;
+  const double density = 1./(stepper.wv*g.dvv_mult);
+  vec phi({g.dxx_mult}), psi({g.dvv_mult});
+  auto dx = create_vec_array(g.dxx_mult,stloc::host);
+  auto dv = create_vec_array(g.dvv_mult,stloc::host);
+  auto field = create_vec_array(g.dxx_mult,stloc::host);
+  auto velocity = create_vec_array(g.dvv_mult,stloc::host);
+
+  // The velocity marginal is phi, so div(E) = 1 - phi. All modes are resolved.
+  componentwise_vec_omp(g.N_xx,[&](Index i, mind<3> index) {
+    phi(i) = 1.;
+    for (int d=0; d<3; ++d) {
+      const double k = 2*M_PI/(g.N_xx[d]*g.h_xx[d]), a = .07*(d+1);
+      const double angle = k*g.x(d,index[d]);
+      phi(i) += a*cos(angle);
+      dx[d](i) = -a*k*sin(angle);
+      field[d](i) = -a*sin(angle)/k;
+    }
+  });
+  componentwise_vec_omp(g.N_vv,[&](Index j, mind<3> index) {
+    psi(j) = density;
+    for (int d=0; d<3; ++d) {
+      const double k = 2*M_PI/(g.N_vv[d]*g.h_vv[d]), a = .04*(d+1);
+      velocity[d](j) = g.v(d,index[d]);
+      const double angle = k*velocity[d](j);
+      psi(j) += density*a*sin(angle);
+      dv[d](j) = density*a*k*cos(angle);
+    }
+  });
+  initialize<double>(base.y,{phi.begin()},{psi.begin()},g.h_xx,g.h_vv,b);
+  stepper.solve_field(base.y,base.E);
+  REQUIRE(norm_err_EF(field,base.E,g,b) < 1.e-12);
+
+  // Form the entire trial and project it onto span(trial * psi). At rank one
+  // the uniform weights and the normalization of psi cancel in the projector.
+  mat trial({g.dxx_mult,g.dvv_mult});
+  vec K({g.dxx_mult});
+  for (Index i=0; i<g.dxx_mult; ++i) {
+    K(i) = 0.;
+    for (Index j=0; j<g.dvv_mult; ++j) {
+      trial(i,j) = phi(i)*psi(j);
+      for (int d=0; d<3; ++d)
+        trial(i,j) += h*(field[d](i)*phi(i)*dv[d](j) - velocity[d](j)*dx[d](i)*psi(j));
+      K(i) += trial(i,j)*psi(j);
+    }
+  }
+  const double norm2 = cblas_ddot(g.dxx_mult,K.begin(),1,K.begin(),1);
+  for (Index j=0; j<g.dvv_mult; ++j) {
+    double coeff = 0.;
+    for (Index i=0; i<g.dxx_mult; ++i) coeff += K(i)*trial(i,j);
+    for (Index i=0; i<g.dxx_mult; ++i) trial(i,j) = K(i)*coeff/norm2;
+  }
+  REQUIRE(distance(stepper.attempt(h).y.full(b),trial,g) < 1.e-12);
+}
+
 TEST_CASE("VP KL projects the same weighted increment in both storage modes") {
   blas_ops b;
   auto g = grid();

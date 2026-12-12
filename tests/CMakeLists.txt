@@ -173,3 +173,12 @@ if(NOT CUDA_ENABLED)
     target_link_options(kl_rk_test PRIVATE -fsanitize=address,undefined)
   endif()
 endif()
+
+# Exercise the built example on the configured backend, including CUDA builds.
+add_test(NAME kl_driver COMMAND ${CMAKE_COMMAND}
+  "-DEXE=$<TARGET_FILE:vlasov_poisson_adapt>"
+  "-DDEVICE=$<IF:$<BOOL:${CUDA_ENABLED}>,gpu,cpu>"
+  -P "${CMAKE_CURRENT_SOURCE_DIR}/kl_driver.cmake")
+if(CUDA_ENABLED)
+  set_tests_properties(kl_driver PROPERTIES LABELS gpu)
+endif()

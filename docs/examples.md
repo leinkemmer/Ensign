@@ -133,3 +133,28 @@ field = field.reshape(len(table), 3, 16, 16, 16)  # sample, component, z, y, x
 For comparisons across time steps, choose strides that give common physical
 times and verify the time column. The legacy solvers take whole steps, so
 choose a final time that is a multiple of every legacy time step.
+
+On a common uniform spatial grid, compare all three components at each time.
+Two fields with the same electric energy can have different phases. For a
+second sample file with the same shape, the relative field difference is
+
+```python
+ref_table = np.loadtxt("reference/samples_kl3_fixed_cpu.data", ndmin=2)
+np.testing.assert_allclose(table[:, 1], ref_table[:, 1], rtol=0, atol=1e-12)
+ref = np.fromfile("reference/fields_kl3_fixed_cpu.bin", dtype=np.float64)
+ref = ref.reshape(field.shape)
+axes = (1, 2, 3, 4)
+delta = np.sqrt(np.sum((field - ref)**2, axis=axes))
+scale = np.sqrt(np.sum(ref**2, axis=axes))
+relative = np.divide(delta, scale, out=np.full_like(delta, np.nan), where=scale > 0)
+```
+
+The constant quadrature weight cancels in the ratio. Where the reference
+vanishes, compare absolute differences with the appropriate quadrature weight.
+
+### Regression tests
+
+After building the examples and tests, run `ctest --test-dir build -R '^kl_' --output-on-failure`.
+The CPU tests include an analytic Fourier mode with a dense Euler update.
+The driver test checks a rank retry, sampling and a shortened final step. It
+uses the GPU in a CUDA build and carries the CTest label `gpu`.
