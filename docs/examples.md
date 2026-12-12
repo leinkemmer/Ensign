@@ -101,6 +101,17 @@ separate working directories for runs that share a stem.
   `r × r`, `Nv × r` and three vectors of length `Nx`. The legacy snapshot
   option writes a dense distribution and can exhaust memory on large grids.
 
+### Plotting the results
+
+As in the [minimal example](tutorial.md#results), plot the second column
+of the evolution file on a logarithmic scale. For the adaptive GPU run
+above, use gnuplot to display the electric energy and the accepted rank.
+
+```sh
+gnuplot -persist -e "set logscale y; plot 'evolution_kl3_ef_gpu.data' using 1:2 with lines title 'Electric energy'"
+gnuplot -persist -e "plot 'evolution_kl3_ef_gpu.data' using 1:3 with steps title 'Rank'"
+```
+
 ## Sampling fields and conservation diagnostics
 
 All integrators in `vlasov_poisson_adapt` accept `--sample_every N`. With
