@@ -162,3 +162,23 @@ if(${SanitizerTests})
 endif()
 
 endif()
+
+# Weighted K-L integrator and rank control on small CPU grids
+if(NOT CUDA_ENABLED)
+  add_executable(kl_rk_test kl_rk.cpp vp_kl.cpp)
+  target_link_libraries(kl_rk_test Ensign::Ensign Catch2::Catch2WithMain)
+  add_test(NAME kl_rk COMMAND kl_rk_test)
+  if(SanitizerTests)
+    target_compile_options(kl_rk_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(kl_rk_test PRIVATE -fsanitize=address,undefined)
+  endif()
+endif()
+
+# Exercise the built example on the configured backend, including CUDA builds.
+add_test(NAME kl_driver COMMAND ${CMAKE_COMMAND}
+  "-DEXE=$<TARGET_FILE:vlasov_poisson_adapt>"
+  "-DDEVICE=$<IF:$<BOOL:${CUDA_ENABLED}>,gpu,cpu>"
+  -P "${CMAKE_CURRENT_SOURCE_DIR}/kl_driver.cmake")
+if(CUDA_ENABLED)
+  set_tests_properties(kl_driver PROPERTIES LABELS gpu)
+endif()
